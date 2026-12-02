@@ -10,6 +10,8 @@
 #include <cstdlib>
 #endif
 
+#define ALIGNAS_CACHELINE alignas(keyh::MemoryUtil::kCachelineAlignSize)
+
 namespace keyh
 {
 	struct MemoryUtil
