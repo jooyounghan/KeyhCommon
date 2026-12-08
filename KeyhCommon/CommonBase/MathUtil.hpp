@@ -1,6 +1,27 @@
 ﻿#include "MathUtil.h"
 namespace keyh
 {
+    template<typename T>
+    constexpr T MathUtil::ceil(T value) noexcept
+    {
+        const int64 integer = static_cast<int64>(value);
+        return static_cast<T>(value > static_cast<T>(integer) ? integer + 1 : integer);
+    }
+
+    template<typename T>
+    constexpr T MathUtil::floor(T value) noexcept
+    {
+        const int64 integer = static_cast<int64>(value);
+        return static_cast<T>(value < static_cast<T>(integer) ? integer - 1 : integer);
+    }
+
+    template<typename T>
+    constexpr T MathUtil::round(T value) noexcept
+    {
+        const T offset = value < static_cast<T>(0) ? static_cast<T>(-0.5) : static_cast<T>(0.5);
+        return static_cast<T>(static_cast<int64>(value + offset));
+    }
+
     template<typename T, typename Pred>
     constexpr T MathUtil::max(T left, TypeIdentity_t<T> right, Pred pred) noexcept
     {

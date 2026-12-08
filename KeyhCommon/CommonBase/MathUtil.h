@@ -8,6 +8,15 @@ namespace keyh
 	struct MathUtil
 	{
 #pragma region Operations
+        template<typename T>
+        static constexpr T ceil(T value) noexcept;
+
+        template<typename T>
+        static constexpr T floor(T value) noexcept;
+
+        template<typename T>
+        static constexpr T round(T value) noexcept;
+
         template<typename T, typename Pred>
         static constexpr T max(T left, TypeIdentity_t<T> right, Pred pred) noexcept;
 

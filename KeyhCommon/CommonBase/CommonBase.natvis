@@ -52,19 +52,19 @@
 	</Type>
 
 	<Type Name="keyh::StringView&lt;char&gt;">
-		<DisplayString Condition="_data != nullptr">{_data,sb}</DisplayString>
+		<DisplayString Condition="_data != nullptr">{_data,[ _length ]sb}</DisplayString>
 		<DisplayString Condition="_data == nullptr">{{}}</DisplayString>
 		<Expand>
 			<Item Name="[length]">_length</Item>
-			<Item Name="[text]">_data,sb,_length</Item>
+			<Item Name="[text]">_data,[ _length ]sb</Item>
 		</Expand>
 	</Type>
 	<Type Name="keyh::StringView&lt;wchar_t&gt;">
-		<DisplayString Condition="_data != nullptr">{_data,su}</DisplayString>
+		<DisplayString Condition="_data != nullptr">{_data,[ _length ]su}</DisplayString>
 		<DisplayString Condition="_data == nullptr">{{}}</DisplayString>
 		<Expand>
 			<Item Name="[length]">_length</Item>
-			<Item Name="[text]">_data,su,_length</Item>
+			<Item Name="[text]">_data,[ _length ]su</Item>
 		</Expand>
 	</Type>
 
