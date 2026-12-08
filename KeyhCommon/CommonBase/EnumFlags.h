@@ -46,4 +46,17 @@ namespace keyh
 	{
 		return (value & flag) == flag;
 	}
+
+	template<typename E>
+	constexpr void setFlag(E& origin, E flag, bool value) noexcept
+	{
+		if (value)
+		{
+			origin |= flag;
+		}
+		else
+		{
+			origin &= ~flag;
+		}
+	}
 }
