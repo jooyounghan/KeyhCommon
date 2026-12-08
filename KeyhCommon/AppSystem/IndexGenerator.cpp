@@ -20,12 +20,15 @@ namespace keyh
 	INDEX_TEMPLATE
 	INDEX_HANDLE::~IndexHandle()
 	{
-		if (_parent == nullptr)
+		if (_index != kInvalidUint32 && _parent == nullptr)
 		{
 			KEYH_ASSERT(false, "Parent is nullptr");
 		}
 
-		_parent->deallocateIndex(*this);
+		if (_parent != nullptr)
+		{
+			_parent->deallocateIndex(*this);
+		}
 	}
 
 
