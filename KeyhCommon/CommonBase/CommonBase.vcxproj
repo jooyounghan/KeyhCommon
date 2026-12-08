@@ -251,6 +251,7 @@
     <ClInclude Include="Deque.h" />
     <ClInclude Include="Deque.hpp" />
     <ClInclude Include="DynamicBuffer.h" />
+    <ClInclude Include="EnumFlags.h" />
     <ClInclude Include="FlyweightString.h" />
     <ClInclude Include="FNV1aHasher.h" />
     <ClInclude Include="FNV1aHasher.hpp" />

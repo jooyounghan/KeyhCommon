@@ -325,6 +325,12 @@
     <ClInclude Include="AABB.h">
       <Filter>헤더 파일\Type</Filter>
     </ClInclude>
+    <ClInclude Include="EnumFlags.h">
+      <Filter>헤더 파일\Type</Filter>
+    </ClInclude>
+    <ClInclude Include="RandomUtil.h">
+      <Filter>헤더 파일\Util</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CommonBasePch.cpp">
@@ -464,6 +470,9 @@
     </ClCompile>
     <ClCompile Include="AABB.cpp">
       <Filter>소스 파일\Type</Filter>
+    </ClCompile>
+    <ClCompile Include="RandomUtil.cpp">
+      <Filter>소스 파일\Util</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
