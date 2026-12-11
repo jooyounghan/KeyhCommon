@@ -4,12 +4,12 @@
 
 namespace keyh
 {
-	template<typename Key, typename Hasher = FNV1aHash<Key>>
-	class HashSet : public HashContainerBase<HashSet<Key, Hasher>>
+	template<typename Key, typename HasherType = FNV1aHash<Key>>
+	class HashSet : public HashContainerBase<HashSet<Key, HasherType>>
 	{
 	private:
-		using Base = HashContainerBase<HashSet<Key, Hasher>>;
-		friend class HashContainerBase<HashSet<Key, Hasher>>;
+		using Base = HashContainerBase<HashSet<Key, HasherType>>;
+		friend class HashContainerBase<HashSet<Key, HasherType>>;
 
 	protected:
 		using Base::_capacity;
@@ -19,6 +19,7 @@ namespace keyh
 		using Base::removeImpl;
 
 	public:
+		using Hasher = HasherType;
 		using Base::clear;
 		using Bucket = HashBucket<Key>;
 		using InsertResult = HashInsertResult<void>;

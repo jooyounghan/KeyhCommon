@@ -4,12 +4,12 @@
 
 namespace keyh
 {
-	template<typename Key, typename Value, typename Hasher = FNV1aHash<Key>>
-	class HashMap : public HashContainerBase<HashMap<Key, Value, Hasher>>
+	template<typename Key, typename Value, typename HasherType = FNV1aHash<Key>>
+	class HashMap : public HashContainerBase<HashMap<Key, Value, HasherType>>
 	{
 	private:
-		using Base = HashContainerBase<HashMap<Key, Value, Hasher>>;
-		friend class HashContainerBase<HashMap<Key, Value, Hasher>>;
+		using Base = HashContainerBase<HashMap<Key, Value, HasherType>>;
+		friend class HashContainerBase<HashMap<Key, Value, HasherType>>;
 		
 	protected:
 		using Base::_capacity;
@@ -19,6 +19,7 @@ namespace keyh
 		using Base::removeImpl;
 
 	public:
+		using Hasher = HasherType;
 		using Base::clear;
 
 		using Bucket = HashBucket<Key, Value>;
