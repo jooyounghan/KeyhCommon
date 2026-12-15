@@ -41,6 +41,7 @@ className : public keyh::ReflectObject<className> \
 #define KEYH_REFLECT_DECLARE_BODY(className) \
     friend class keyh::ReflectObject<className>;	\
 	friend struct keyh::RuntimeBuilder;	\
+	friend struct ReflectPropertySerializer<className>;	\
 	public:	\
 		className();	\
 
