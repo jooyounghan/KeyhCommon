@@ -35,6 +35,19 @@ namespace keyh
 	}
 
 	HASHMAP_TEMPLATE_TYPE
+	Value& HASHMAP_CLASS::operator[](const Key& key)
+	{
+		size_t hash = _hasher(key);
+		FindResult result = find(key, &hash);
+		if (!result.isFound())
+		{
+			insert(key, Value{}, false, &hash);
+			result = find(key, &hash);
+		}
+		return *result.value();
+	}
+
+	HASHMAP_TEMPLATE_TYPE
 	HASHMAP_CLASS::InsertResult HASHMAP_CLASS::insert(const Key& key, const Value& value, bool replace, size_t* hashCache)
 	{
 		return insertImpl(replace, hashCache, key, value);
