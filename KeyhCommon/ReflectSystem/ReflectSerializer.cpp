@@ -199,49 +199,6 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
 }
 
 // =========================================================================
-// ReflectPropertySerializer explicit specialisations — isEqual
-// =========================================================================
-#define DEFINE_IS_EQUAL(Type)                                                                                       \
-    template<> bool ReflectPropertySerializer<Type>::isEqual(const Type& a, const Type& b) { return a == b; }
-    DEFINE_IS_EQUAL(int8)
-    DEFINE_IS_EQUAL(int16)
-    DEFINE_IS_EQUAL(int32)
-    DEFINE_IS_EQUAL(int64)
-    DEFINE_IS_EQUAL(uint8)
-    DEFINE_IS_EQUAL(uint16)
-    DEFINE_IS_EQUAL(uint32)
-    DEFINE_IS_EQUAL(uint64)
-    DEFINE_IS_EQUAL(float)
-    DEFINE_IS_EQUAL(double)
-    DEFINE_IS_EQUAL(half)
-    DEFINE_IS_EQUAL(half2)
-    DEFINE_IS_EQUAL(half4)
-    DEFINE_IS_EQUAL(float2)
-    DEFINE_IS_EQUAL(float3)
-    DEFINE_IS_EQUAL(float4)
-    DEFINE_IS_EQUAL(Matrix)
-    DEFINE_IS_EQUAL(int2)
-    DEFINE_IS_EQUAL(int3)
-    DEFINE_IS_EQUAL(int4)
-    DEFINE_IS_EQUAL(uint2)
-    DEFINE_IS_EQUAL(uint3)
-    DEFINE_IS_EQUAL(uint4)
-    DEFINE_IS_EQUAL(bool)
-    DEFINE_IS_EQUAL(StaticStringA)
-    DEFINE_IS_EQUAL(StaticStringW)
-    DEFINE_IS_EQUAL(FlyweightStringA)
-    DEFINE_IS_EQUAL(FlyweightStringW)
-
-	template<> bool ReflectPropertySerializer<DynamicBuffer<byte>>::isEqual(const DynamicBuffer<byte>& a, const DynamicBuffer<byte>& b)
-	{
-		if (a.size() != b.size())
-			return false;
-
-		return memcmp(a.getBuffer(), b.getBuffer(), a.size()) == 0;
-	}
-#undef DEFINE_IS_EQUAL
-
-// =========================================================================
 // ReflectPropertySerializer explicit specialisations — serializeToJson
 // =========================================================================
 #pragma region serializeToJson
@@ -721,27 +678,8 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
         return 16 * sizeof(float);
     }
 
-#define DEFINE_BINARY_STRING(Type) \
-    template<> void ReflectPropertySerializer<Type>::serializeToBinary(IBuffer* buffer, const Type& value) \
-    { \
-        const uint64 length = value.size(); \
-        buffer->writeBytes(&length, sizeof(length)); \
-        if (length != 0) buffer->writeBytes(value.c_str(), value.size()); \
-    } \
-    template<> size_t ReflectPropertySerializer<Type>::deserializeFromBinary(const void* data, size_t size, Type& value) \
-    { \
-        uint64 length = 0; \
-        if (data == nullptr || size < sizeof(length)) return kInvalidSizeT; \
-        memcpy(&length, data, sizeof(length)); \
-        if (length > size - sizeof(length)) return kInvalidSizeT; \
-        value = Type(StaticStringA(static_cast<const char*>(data) + sizeof(length), static_cast<size_t>(length))); \
-        return sizeof(length) + static_cast<size_t>(length); \
-    }
-    DEFINE_BINARY_STRING(StaticStringA)
-#undef DEFINE_BINARY_STRING
-
-    template<>
-    void ReflectPropertySerializer<StaticStringW>::serializeToBinary(IBuffer* buffer, const StaticStringW& value)
+    template<typename CharType>
+    static void serializeBinaryString(IBuffer* buffer, const StaticString<CharType>& value)
     {
         const uint64 length = value.length();
         buffer->writeBytes(&length, sizeof(length));
@@ -749,8 +687,19 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
             buffer->writeBytes(value.c_str(), value.size());
     }
 
-    template<>
-    size_t ReflectPropertySerializer<StaticStringW>::deserializeFromBinary(const void* data, size_t size, StaticStringW& value)
+    static size_t deserializeBinaryString(const void* data, size_t size, StaticStringA& value)
+    {
+        uint64 length = 0;
+        if (data == nullptr || size < sizeof(length))
+            return kInvalidSizeT;
+        memcpy(&length, data, sizeof(length));
+        if (length > size - sizeof(length))
+            return kInvalidSizeT;
+        value = StaticStringA(static_cast<const char*>(data) + sizeof(length), static_cast<size_t>(length));
+        return sizeof(length) + static_cast<size_t>(length);
+    }
+
+    static size_t deserializeBinaryString(const void* data, size_t size, StaticStringW& value)
     {
         uint64 length = 0;
         if (data == nullptr || size < sizeof(length))
@@ -768,6 +717,30 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
     }
 
     template<>
+    void ReflectPropertySerializer<StaticStringA>::serializeToBinary(IBuffer* buffer, const StaticStringA& value)
+    {
+        serializeBinaryString(buffer, value);
+    }
+
+    template<>
+    size_t ReflectPropertySerializer<StaticStringA>::deserializeFromBinary(const void* data, size_t size, StaticStringA& value)
+    {
+        return deserializeBinaryString(data, size, value);
+    }
+
+    template<>
+    void ReflectPropertySerializer<StaticStringW>::serializeToBinary(IBuffer* buffer, const StaticStringW& value)
+    {
+        serializeBinaryString(buffer, value);
+    }
+
+    template<>
+    size_t ReflectPropertySerializer<StaticStringW>::deserializeFromBinary(const void* data, size_t size, StaticStringW& value)
+    {
+        return deserializeBinaryString(data, size, value);
+    }
+
+    template<>
     void ReflectPropertySerializer<FlyweightStringA>::serializeToBinary(IBuffer* buffer, const FlyweightStringA& value)
     {
         // Preserve the default sentinel separately from an interned empty string.
@@ -777,7 +750,7 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
             buffer->writeBytes(&sentinel, sizeof(sentinel));
             return;
         }
-        ReflectPropertyPolicy<StaticStringA>::serializeToBinary(buffer, StaticStringA(value.c_str(), value.length()));
+        serializeBinaryString(buffer, StaticStringA(value.c_str(), value.length()));
     }
 
     template<>
@@ -793,7 +766,7 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
             return sizeof(length);
         }
         StaticStringA text;
-        const size_t consumed = ReflectPropertyPolicy<StaticStringA>::deserializeFromBinary(data, size, text);
+        const size_t consumed = deserializeBinaryString(data, size, text);
         if (consumed == kInvalidSizeT)
             return kInvalidSizeT;
         value = FlyweightStringA(text);
@@ -809,7 +782,7 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
             buffer->writeBytes(&sentinel, sizeof(sentinel));
             return;
         }
-        ReflectPropertyPolicy<StaticStringW>::serializeToBinary(buffer, StaticStringW(value.c_str(), value.length()));
+        serializeBinaryString(buffer, StaticStringW(value.c_str(), value.length()));
     }
 
     template<>
@@ -825,7 +798,7 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
             return sizeof(length);
         }
         StaticStringW text;
-        const size_t consumed = ReflectPropertyPolicy<StaticStringW>::deserializeFromBinary(data, size, text);
+        const size_t consumed = deserializeBinaryString(data, size, text);
         if (consumed == kInvalidSizeT)
             return kInvalidSizeT;
         value = FlyweightStringW(text);

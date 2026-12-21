@@ -11,7 +11,21 @@ namespace keyh
 	template<typename T>
 	bool ReflectPropertyPolicy<T>::isEqual(const T& a, const T& b)
 	{
-		return ReflectPropertySerializer<T>::isEqual(a, b);
+		if constexpr (IsReflectObject_v<T>)
+		{
+			const IReflectObject& reflectObjectA = a;
+			const IReflectObject& reflectObjectB = b;
+			return reflectObjectA.isEqual(&reflectObjectB);
+		}
+		else if constexpr (IsSame_v<T, DynamicDataBuffer<byte>>)
+		{
+			return a.size() == b.size()
+				&& (a.size() == 0 || memcmp(a.getBuffer(), b.getBuffer(), a.size()) == 0);
+		}
+		else
+		{
+			return a == b;
+		}
 	}
 
 	template<typename T>
@@ -49,15 +63,26 @@ namespace keyh
 	template<typename ElementType>
 	bool ReflectPropertyPolicy<Ptr<ElementType>>::isEqual(const Ptr<ElementType>& a, const Ptr<ElementType>& b)
 	{
-		if (a.get() == nullptr || b.get() == nullptr)
-			return a.get() == b.get();
-		return ReflectPropertyPolicy<ElementType>::isEqual(*a.get(), *b.get());
+		return isElementEqual(a.get(), b.get());
+	}
+
+	template<typename ElementType>
+	bool ReflectPropertyPolicy<Ptr<ElementType>>::isElementEqual(const ElementType* left, const ElementType* right)
+	{
+		if (left == nullptr || right == nullptr)
+			return left == right;
+		return ReflectPropertyPolicy<ElementType>::isEqual(*left, *right);
 	}
 
 	template<typename ElementType>
 	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeToJson(IBuffer* buffer, const Ptr<ElementType>& value, size_t depth, bool pretty)
 	{
-		const ElementType* element = value.get();
+		serializeElementToJson(buffer, value.get(), depth, pretty);
+	}
+
+	template<typename ElementType>
+	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToJson(IBuffer* buffer, const ElementType* element, size_t depth, bool pretty)
+	{
 		if (element == nullptr)
 		{
 			buffer->writeBytes("\"null\"", 6);
@@ -82,19 +107,29 @@ namespace keyh
 	template<typename ElementType>
 	void ReflectPropertyPolicy<Ptr<ElementType>>::deserializeFromJson(const JsonValue& json, Ptr<ElementType>& value)
 	{
-		if (!json.isValid())
-			return;
-		if (json.getValueType() == JsonUtil::TapeType::String && json.getStringValue() == "null")
-		{
-			value = nullptr;
-			return;
-		}
 		Ptr<ElementType> result;
 		JsonValue payload = json;
+		if (!readElementJsonHeader(json, result, payload))
+			return;
+		if (result.get() != nullptr)
+			ReflectPropertyPolicy<ElementType>::deserializeFromJson(payload, *result.get());
+		value = keyh::move(result);
+	}
+
+	template<typename ElementType>
+	bool ReflectPropertyPolicy<Ptr<ElementType>>::readElementJsonHeader(const JsonValue& json, Ptr<ElementType>& element, JsonValue& payload)
+	{
+		if (!json.isValid())
+			return false;
+		if (json.getValueType() == JsonUtil::TapeType::String && json.getStringValue() == "null")
+		{
+			element = nullptr;
+			return true;
+		}
 		if constexpr (IsReflectObject_v<ElementType>)
 		{
 			if (json.getValueType() != JsonUtil::TapeType::ObjectStart)
-				return;
+				return false;
 			const JsonObject object = json.getObjectValue();
 			StringViewA typeName;
 			bool hasType = false;
@@ -106,37 +141,39 @@ namespace keyh
 				if (key.getKeyName() == "$type")
 				{
 					if (hasType || key.getValue().getValueType() != JsonUtil::TapeType::String)
-						return;
+						return false;
 					hasType = true;
 					typeName = key.getValue().getStringValue();
 				}
 				else if (key.getKeyName() == "$value")
 				{
 					if (hasValue || key.getValue().getValueType() != JsonUtil::TapeType::ObjectStart)
-						return;
+						return false;
 					hasValue = true;
 					payload = key.getValue();
 				}
 			}
 			if ((hasType || hasValue) && (!hasType || !hasValue || keyCount != 2))
-				return;
-			result = hasType ? ReflectTypeRegistry<ElementType>::create(typeName)
+				return false;
+			element = hasType ? ReflectTypeRegistry<ElementType>::create(typeName)
 				: ReflectTypeRegistry<ElementType>::createLegacy();
 		}
 		else
 		{
-			result = makePtr<ElementType>();
+			element = makePtr<ElementType>();
 		}
-		if (result.get() == nullptr)
-			return;
-		ReflectPropertyPolicy<ElementType>::deserializeFromJson(payload, *result.get());
-		value = keyh::move(result);
+		return element.get() != nullptr;
 	}
 
 	template<typename ElementType>
 	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeToBinary(IBuffer* buffer, const Ptr<ElementType>& value)
 	{
-		const ElementType* element = value.get();
+		serializeElementToBinary(buffer, value.get());
+	}
+
+	template<typename ElementType>
+	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToBinary(IBuffer* buffer, const ElementType* element)
+	{
 		if constexpr (IsReflectObject_v<ElementType>)
 		{
 			if (element != nullptr)
@@ -163,6 +200,20 @@ namespace keyh
 	template<typename ElementType>
 	size_t ReflectPropertyPolicy<Ptr<ElementType>>::deserializeFromBinary(const void* data, size_t size, Ptr<ElementType>& value)
 	{
+		Ptr<ElementType> result;
+		const size_t offset = readElementBinaryHeader(data, size, result);
+		if (offset == kInvalidSizeT)
+			return kInvalidSizeT;
+		const size_t consumed = deserializeElementFromBinary(data, size, offset, result.get());
+		if (consumed == kInvalidSizeT)
+			return kInvalidSizeT;
+		value = keyh::move(result);
+		return consumed;
+	}
+
+	template<typename ElementType>
+	size_t ReflectPropertyPolicy<Ptr<ElementType>>::readElementBinaryHeader(const void* data, size_t size, Ptr<ElementType>& element)
+	{
 		if (data == nullptr || size == 0)
 			return kInvalidSizeT;
 		const ReflectObjectMarker marker = static_cast<ReflectObjectMarker>(*static_cast<const uint8*>(data));
@@ -172,11 +223,10 @@ namespace keyh
 			return kInvalidSizeT;
 		if (marker == ReflectObjectMarker::Null)
 		{
-			value = nullptr;
+			element = nullptr;
 			return sizeof(uint8);
 		}
 		size_t offset = sizeof(uint8);
-		Ptr<ElementType> result;
 		if constexpr (IsReflectObject_v<ElementType>)
 		{
 			if (marker == ReflectObjectMarker::ObjectWithRegisteredType)
@@ -189,25 +239,30 @@ namespace keyh
 				if (nameSize == 0 || nameSize > size - offset)
 					return kInvalidSizeT;
 				const StringViewA typeName(static_cast<const char*>(data) + offset, static_cast<size_t>(nameSize));
-				result = ReflectTypeRegistry<ElementType>::create(typeName);
+				element = ReflectTypeRegistry<ElementType>::create(typeName);
 				offset += static_cast<size_t>(nameSize);
 			}
 			else
-				result = ReflectTypeRegistry<ElementType>::createLegacy();
+				element = ReflectTypeRegistry<ElementType>::createLegacy();
 		}
 		else
 		{
 			if (marker != ReflectObjectMarker::Object)
 				return kInvalidSizeT;
-			result = makePtr<ElementType>();
+			element = makePtr<ElementType>();
 		}
-		if (result.get() == nullptr)
-			return kInvalidSizeT;
+		return element.get() != nullptr ? offset : kInvalidSizeT;
+	}
+
+	template<typename ElementType>
+	size_t ReflectPropertyPolicy<Ptr<ElementType>>::deserializeElementFromBinary(const void* data, size_t size, size_t offset, ElementType* element)
+	{
+		if (element == nullptr)
+			return offset;
 		const size_t consumed = ReflectPropertyPolicy<ElementType>::deserializeFromBinary(
-			static_cast<const byte*>(data) + offset, size - offset, *result.get());
+			static_cast<const byte*>(data) + offset, size - offset, *element);
 		if (consumed == kInvalidSizeT || consumed > size - offset)
 			return kInvalidSizeT;
-		value = keyh::move(result);
 		return offset + consumed;
 	}
 #pragma endregion
@@ -335,16 +390,7 @@ namespace keyh
 
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			const ElementType* left = a[i];
-			const ElementType* right = b[i];
-			if (left == nullptr || right == nullptr)
-			{
-				if (left != right)
-					return false;
-				continue;
-			}
-
-			if (!ReflectPropertyPolicy<ElementType>::isEqual(*left, *right))
+			if (!ReflectPropertyPolicy<Ptr<ElementType>>::isElementEqual(a[i], b[i]))
 				return false;
 		}
 		return true;
@@ -380,28 +426,7 @@ namespace keyh
 				}
 			}
 
-			const ElementType* element = value[i];
-			if (element == nullptr)
-			{
-				buffer->writeBytes(&ReflectionUtil::kQuote, 1);
-				buffer->writeBytes("null", 4);
-				buffer->writeBytes(&ReflectionUtil::kQuote, 1);
-				continue;
-			}
-			if constexpr (IsReflectObject_v<ElementType>)
-			{
-				const StringViewA typeName = ReflectTypeRegistry<ElementType>::findName(*element);
-				if (!typeName.empty())
-				{
-					buffer->writeBytes("{\"$type\":\"", 10);
-					buffer->writeBytes(typeName.c_str(), typeName.size());
-					buffer->writeBytes("\",\"$value\":", 11);
-					ReflectPropertyPolicy<ElementType>::serializeToJson(buffer, *element, depth + 1, pretty);
-					buffer->writeBytes("}", 1);
-					continue;
-				}
-			}
-			ReflectPropertyPolicy<ElementType>::serializeToJson(buffer, *element, depth + 1, pretty);
+			ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToJson(buffer, value[i], depth + 1, pretty);
 		}
 
 		if (pretty && value.size() > 0)
@@ -430,55 +455,13 @@ namespace keyh
 		JsonArray jsonArray = json.getArrayValue();
 		for (JsonValue jsonValue = jsonArray.getFirstValue(); jsonValue.isValid(); jsonValue = jsonArray.getNextValue(jsonValue))
 		{
-			if (jsonValue.getValueType() == JsonUtil::TapeType::String && jsonValue.getStringValue() == "null")
-			{
-				result.push_back(Ptr<ElementType>(nullptr));
-				continue;
-			}
-
-			if constexpr (IsReflectObject_v<ElementType>)
-			{
-				if (jsonValue.getValueType() != JsonUtil::TapeType::ObjectStart)
-					return;
-				const JsonObject object = jsonValue.getObjectValue();
-				JsonValue payload = jsonValue;
-				StringViewA typeName;
-				bool hasType = false;
-				bool hasValue = false;
-				size_t keyCount = 0;
-				for (JsonKey key = object.getFirstKey(); key.isValid(); key = object.getNextKey(key))
-				{
-					++keyCount;
-					if (key.getKeyName() == "$type")
-					{
-						if (hasType || key.getValue().getValueType() != JsonUtil::TapeType::String)
-							return;
-						hasType = true;
-						typeName = key.getValue().getStringValue();
-					}
-					else if (key.getKeyName() == "$value")
-					{
-						if (hasValue || key.getValue().getValueType() != JsonUtil::TapeType::ObjectStart)
-							return;
-						hasValue = true;
-						payload = key.getValue();
-					}
-				}
-				if ((hasType || hasValue) && (!hasType || !hasValue || keyCount != 2))
-					return;
-				Ptr<ElementType> owned = hasType ? ReflectTypeRegistry<ElementType>::create(typeName)
-					: ReflectTypeRegistry<ElementType>::createLegacy();
-				ElementType* element = owned.get();
-				if (element == nullptr)
-					return;
-				result.push_back(keyh::move(owned));
+			Ptr<ElementType> owned;
+			JsonValue payload = jsonValue;
+			if (!ReflectPropertyPolicy<Ptr<ElementType>>::readElementJsonHeader(jsonValue, owned, payload))
+				return;
+			ElementType* element = result.push_back(keyh::move(owned));
+			if (element != nullptr)
 				ReflectPropertyPolicy<ElementType>::deserializeFromJson(payload, *element);
-			}
-			else
-			{
-				ElementType* element = result.template emplace_back<ElementType>();
-				ReflectPropertyPolicy<ElementType>::deserializeFromJson(jsonValue, *element);
-			}
 		}
 		value = keyh::move(result);
 	}
@@ -490,29 +473,7 @@ namespace keyh
 		buffer->writeBytes(&count, sizeof(count));
 		for (const ElementType* element : value)
 		{
-			if constexpr (IsReflectObject_v<ElementType>)
-			{
-				if (element != nullptr)
-				{
-					const StringViewA typeName = ReflectTypeRegistry<ElementType>::findName(*element);
-					if (!typeName.empty())
-					{
-						const ReflectObjectMarker marker = ReflectObjectMarker::ObjectWithRegisteredType;
-						const uint64 nameSize = typeName.size();
-						buffer->writeBytes(&marker, sizeof(marker));
-						buffer->writeBytes(&nameSize, sizeof(nameSize));
-						buffer->writeBytes(typeName.c_str(), typeName.size());
-						ReflectPropertyPolicy<ElementType>::serializeToBinary(buffer, *element);
-						continue;
-					}
-				}
-			}
-			const ReflectObjectMarker marker = element != nullptr ? ReflectObjectMarker::Object : ReflectObjectMarker::Null;
-			buffer->writeBytes(&marker, sizeof(marker));
-			if (element != nullptr)
-			{
-				ReflectPropertyPolicy<ElementType>::serializeToBinary(buffer, *element);
-			}
+			ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToBinary(buffer, element);
 		}
 	}
 
@@ -527,50 +488,15 @@ namespace keyh
 		OwnerVector<ElementType> result;
 		for (uint64 i = 0; i < count; ++i)
 		{
-			if (offset >= size)
+			const byte* elementData = static_cast<const byte*>(data) + offset;
+			const size_t elementSize = size - offset;
+			Ptr<ElementType> owned;
+			const size_t headerSize = ReflectPropertyPolicy<Ptr<ElementType>>::readElementBinaryHeader(elementData, elementSize, owned);
+			if (headerSize == kInvalidSizeT)
 				return kInvalidSizeT;
-			const ReflectObjectMarker marker = static_cast<ReflectObjectMarker>(static_cast<const byte*>(data)[offset++]);
-			if (marker != ReflectObjectMarker::Null
-				&& marker != ReflectObjectMarker::Object
-				&& marker != ReflectObjectMarker::ObjectWithRegisteredType)
-				return kInvalidSizeT;
-			if (marker == ReflectObjectMarker::Null)
-			{
-				result.push_back(Ptr<ElementType>(nullptr));
-				continue;
-			}
-			ElementType* element = nullptr;
-			if constexpr (IsReflectObject_v<ElementType>)
-			{
-				Ptr<ElementType> owned;
-				if (marker == ReflectObjectMarker::ObjectWithRegisteredType)
-				{
-					uint64 nameSize = 0;
-					if (size - offset < sizeof(nameSize))
-						return kInvalidSizeT;
-					memcpy(&nameSize, static_cast<const byte*>(data) + offset, sizeof(nameSize));
-					offset += sizeof(nameSize);
-					if (nameSize == 0 || nameSize > size - offset)
-						return kInvalidSizeT;
-					const StringViewA typeName(static_cast<const char*>(data) + offset, static_cast<size_t>(nameSize));
-					owned = ReflectTypeRegistry<ElementType>::create(typeName);
-					offset += static_cast<size_t>(nameSize);
-				}
-				else
-					owned = ReflectTypeRegistry<ElementType>::createLegacy();
-				element = owned.get();
-				if (element == nullptr)
-					return kInvalidSizeT;
-				result.push_back(keyh::move(owned));
-			}
-			else
-			{
-				if (marker != ReflectObjectMarker::Object)
-					return kInvalidSizeT;
-				element = result.template emplace_back<ElementType>();
-			}
-			const size_t consumed = ReflectPropertyPolicy<ElementType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, *element);
-			if (consumed == kInvalidSizeT || consumed > size - offset)
+			ElementType* element = result.push_back(keyh::move(owned));
+			const size_t consumed = ReflectPropertyPolicy<Ptr<ElementType>>::deserializeElementFromBinary(elementData, elementSize, headerSize, element);
+			if (consumed == kInvalidSizeT)
 				return kInvalidSizeT;
 			offset += consumed;
 		}

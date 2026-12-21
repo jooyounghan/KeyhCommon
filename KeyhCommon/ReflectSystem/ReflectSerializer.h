@@ -75,8 +75,8 @@ namespace keyh
 
 	// -----------------------------------------------------------------------
 	// ReflectPropertySerializer
-	// Primary template (non-ReflectObject types). Explicit specializations for
-	// primitive types are declared below and defined in ReflectSerializer.cpp.
+	// Value serializers are selected by whether T derives from IReflectObject.
+	// Primitive specializations are defined in ReflectSerializer.cpp.
 	// -----------------------------------------------------------------------
 	template<typename T, bool IsReflectObject = IsReflectObject_v<T>>
 	struct ReflectPropertySerializer
@@ -84,7 +84,6 @@ namespace keyh
 		friend struct ReflectPropertyPolicy<T>;
 
 	protected:
-		static bool isEqual(const T& a, const T& b);
 		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
 		static void deserializeFromJson(const JsonValue& json, T& value);
 		static void serializeToBinary(IBuffer* buffer, const T& value);
@@ -97,7 +96,6 @@ namespace keyh
 		friend struct ReflectPropertyPolicy<T>;
 
 	protected:
-		static bool isEqual(const T& a, const T& b);
 		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
 		static void deserializeFromJson(const JsonValue& json, T& value);
 		static void serializeToBinary(IBuffer* buffer, const T& value);
@@ -115,7 +113,6 @@ namespace keyh
 		friend struct ReflectPropertyPolicy<T>;
 
 	protected:
-		static bool isEqual(const T& a, const T& b);
 		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
 		static void deserializeFromJson(const JsonValue& json, T& value);
 		static void serializeToBinary(IBuffer* buffer, const T& value);

@@ -4,12 +4,6 @@
     // Primary template stubs — all primitive specialisations are in the .cpp.
     // -----------------------------------------------------------------------
     template<typename T, bool IsReflectObject>
-    bool ReflectPropertySerializer<T, IsReflectObject>::isEqual(const T& a, const T& b)
-    {
-        STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
-    }
-
-    template<typename T, bool IsReflectObject>
     void ReflectPropertySerializer<T, IsReflectObject>::serializeToJson(IBuffer* buffer, const T& value, size_t depth, bool pretty)
     {
         STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
@@ -31,15 +25,6 @@
     size_t ReflectPropertySerializer<T, IsReflectObject>::deserializeFromBinary(const void* data, size_t size, T& value)
     {
         STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
-    }
-
-    template<typename T>
-    bool ReflectPropertySerializer<T, false>::isEqual(const T& a, const T& b)
-    {
-        if constexpr (IsEnum_v<T>)
-        {
-            return a == b;
-        }
     }
 
     template<typename T>
@@ -71,6 +56,10 @@
             StrUtil::intToStr(isNegative, absValue, buffer);
             return;
         }
+        else
+        {
+            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
+        }
     }
 
     template<typename T>
@@ -94,6 +83,10 @@
 
             value = static_cast<T>(json.getIntValue());
             return;
+        }
+        else
+        {
+            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
         }
     }
 
@@ -136,7 +129,6 @@
 
 
 #define DECLARE_REFLECT_PROPERTY_SERIALIZER(Type)                                                                   \
-    template<> bool ReflectPropertySerializer<Type>::isEqual(const Type& a, const Type& b);                                 \
     template<> void ReflectPropertySerializer<Type>::serializeToJson(IBuffer* buffer, const Type& value, size_t depth, bool pretty);                   \
     template<> void ReflectPropertySerializer<Type>::deserializeFromJson(const JsonValue& json, Type& value);             \
     template<> void ReflectPropertySerializer<Type>::serializeToBinary(IBuffer* buffer, const Type& value);                 \
@@ -177,14 +169,6 @@
     // ReflectPropertySerializer<T, true> — IReflectObject-derived types.
     // Delegates all object-level work to the shared helpers on ReflectSerializer.
     // -----------------------------------------------------------------------
-    template <typename T>
-    bool ReflectPropertySerializer<T, true>::isEqual(const T& a, const T& b)
-    {
-        const IReflectObject* reflectObjectA = static_cast<const IReflectObject*>(&a);
-        const IReflectObject* reflectObjectB = static_cast<const IReflectObject*>(&b);
-        return reflectObjectA->isEqual(reflectObjectB);
-    }
-
     template<typename T>
     void ReflectPropertySerializer<T, true>::serializeToJson(IBuffer* buffer, const T& value, size_t depth, bool pretty)
     {

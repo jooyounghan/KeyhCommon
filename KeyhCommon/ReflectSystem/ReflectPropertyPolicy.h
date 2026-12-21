@@ -29,6 +29,15 @@ namespace keyh
 		static void deserializeFromJson(const JsonValue& json, Ptr<ElementType>& value);
 		static void serializeToBinary(IBuffer* buffer, const Ptr<ElementType>& value);
 		static size_t deserializeFromBinary(const void* data, size_t size, Ptr<ElementType>& value);
+
+	private:
+		friend struct ReflectPropertyPolicy<OwnerVector<ElementType>>;
+		static bool isElementEqual(const ElementType* left, const ElementType* right);
+		static void serializeElementToJson(IBuffer* buffer, const ElementType* element, size_t depth, bool pretty);
+		static bool readElementJsonHeader(const JsonValue& json, Ptr<ElementType>& element, JsonValue& payload);
+		static void serializeElementToBinary(IBuffer* buffer, const ElementType* element);
+		static size_t readElementBinaryHeader(const void* data, size_t size, Ptr<ElementType>& element);
+		static size_t deserializeElementFromBinary(const void* data, size_t size, size_t offset, ElementType* element);
 	};
 #pragma endregion
 
