@@ -309,6 +309,13 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
 #undef DEFINE_SERIALIZE_VECTOR_TO_JSON
 
     template<>
+    void ReflectPropertySerializer<sRGB>::serializeToJson(IBuffer* buffer, const sRGB& value, size_t depth, bool pretty)
+    {
+        const uint4 channels(value._r, value._g, value._b, value._a);
+        ReflectPropertySerializer<uint4>::serializeToJson(buffer, channels, depth, pretty);
+    }
+
+    template<>
     void ReflectPropertySerializer<Matrix>::serializeToJson(IBuffer* buffer, const Matrix& value, size_t depth, bool pretty)
     {
         (void)depth;
@@ -497,6 +504,15 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
 #undef DEFINE_DESERIALIZE_VECTOR_FROM_JSON
 
     template<>
+    void ReflectPropertySerializer<sRGB>::deserializeFromJson(const JsonValue& json, sRGB& value)
+    {
+        uint4 channels(value._r, value._g, value._b, value._a);
+        ReflectPropertySerializer<uint4>::deserializeFromJson(json, channels);
+        value = sRGB(static_cast<uint8>(channels[0]), static_cast<uint8>(channels[1]),
+            static_cast<uint8>(channels[2]), static_cast<uint8>(channels[3]));
+    }
+
+    template<>
     void ReflectPropertySerializer<Matrix>::deserializeFromJson(const JsonValue& json, Matrix& value)
     {
         if (json.getValueType() != JsonUtil::TapeType::ArrayStart)
@@ -606,6 +622,7 @@ bool ReflectSerializer::deserializeFromJson(const char* filePath, IReflectObject
     DEFINE_BINARY_SCALAR(float)
     DEFINE_BINARY_SCALAR(double)
     DEFINE_BINARY_SCALAR(half)
+    DEFINE_BINARY_SCALAR(sRGB)
 #undef DEFINE_BINARY_SCALAR
 
     template<>
