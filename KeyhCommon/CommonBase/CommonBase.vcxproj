@@ -287,6 +287,7 @@
     <ClInclude Include="Queue.hpp" />
     <ClInclude Include="RefPtr.h" />
     <ClInclude Include="RefPtr.hpp" />
+    <ClInclude Include="Color.h" />
     <ClInclude Include="ScalarVectorTypes.h" />
     <ClInclude Include="SimdUtil.h" />
     <ClInclude Include="Span.h" />
@@ -352,6 +353,7 @@
     <ClCompile Include="RandomUtil.cpp" />
     <ClCompile Include="Queue.cpp" />
     <ClCompile Include="RefPtr.cpp" />
+    <ClCompile Include="Color.cpp" />
     <ClCompile Include="ScalarVectorTypes.cpp" />
     <ClCompile Include="Span.cpp" />
     <ClCompile Include="Stack.cpp" />
