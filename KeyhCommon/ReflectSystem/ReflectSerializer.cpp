@@ -1,5 +1,6 @@
 ﻿#include "ReflectSystemPch.h"
 #include "ReflectSerializer.h"
+#include "ReflectPropertySerializer.h"
 #include "JsonDocument.h"
 #include "FileWriter.h"
 #include <windows.h>

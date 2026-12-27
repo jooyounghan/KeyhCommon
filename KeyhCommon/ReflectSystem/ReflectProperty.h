@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include "IReflectProperty.h"
-#include "ReflectPropertyPolicy.h"
+#include "ReflectPropertySerializer.h"
 
 namespace keyh
 {

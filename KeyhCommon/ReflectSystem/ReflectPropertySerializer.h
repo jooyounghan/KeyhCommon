@@ -8,7 +8,7 @@ namespace keyh
 
 #pragma region Base Policy
 	template<typename T>
-	struct ReflectPropertyPolicy
+	struct ReflectPropertySerializer
 	{
 		static bool isDefault(const T& value);
 		static bool isEqual(const T& a, const T& b);
@@ -21,7 +21,7 @@ namespace keyh
 
 #pragma region Ptr Policy
 	template<typename ElementType>
-	struct ReflectPropertyPolicy<Ptr<ElementType>>
+	struct ReflectPropertySerializer<Ptr<ElementType>>
 	{
 		static bool isDefault(const Ptr<ElementType>& value);
 		static bool isEqual(const Ptr<ElementType>& a, const Ptr<ElementType>& b);
@@ -31,7 +31,7 @@ namespace keyh
 		static size_t deserializeFromBinary(const void* data, size_t size, Ptr<ElementType>& value);
 
 	private:
-		friend struct ReflectPropertyPolicy<OwnerVector<ElementType>>;
+		friend struct ReflectPropertySerializer<OwnerVector<ElementType>>;
 		static bool isElementEqual(const ElementType* left, const ElementType* right);
 		static void serializeElementToJson(IBuffer* buffer, const ElementType* element, size_t depth, bool pretty);
 		static bool readElementJsonHeader(const JsonValue& json, Ptr<ElementType>& element, JsonValue& payload);
@@ -43,7 +43,7 @@ namespace keyh
 
 #pragma region Vector Policy
 	template<typename ElementType>
-	struct ReflectPropertyPolicy<Vector<ElementType>>
+	struct ReflectPropertySerializer<Vector<ElementType>>
 	{
 		static bool isDefault(const Vector<ElementType>& value);
 		static bool isEqual(const Vector<ElementType>& a, const Vector<ElementType>& b);
@@ -56,7 +56,7 @@ namespace keyh
 
 #pragma region OwnerVector Policy
 	template<typename ElementType>
-	struct ReflectPropertyPolicy<OwnerVector<ElementType>>
+	struct ReflectPropertySerializer<OwnerVector<ElementType>>
 	{
 		static bool isDefault(const OwnerVector<ElementType>& value);
 		static bool isEqual(const OwnerVector<ElementType>& a, const OwnerVector<ElementType>& b);
@@ -69,7 +69,7 @@ namespace keyh
 
 #pragma region HashMap Policy
 	template<typename KeyType, typename ValueType, typename Hasher>
-	struct ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>
+	struct ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>
 	{
 		static bool isDefault(const HashMap<KeyType, ValueType, Hasher>& value);
 		static bool isEqual(const HashMap<KeyType, ValueType, Hasher>& a, const HashMap<KeyType, ValueType, Hasher>& b);
@@ -80,4 +80,4 @@ namespace keyh
 	};
 #pragma endregion
 }
-#include "ReflectPropertyPolicy.hpp"
+#include "ReflectPropertySerializer.hpp"

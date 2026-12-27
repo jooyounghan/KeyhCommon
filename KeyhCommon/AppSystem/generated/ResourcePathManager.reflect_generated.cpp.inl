@@ -15,7 +15,7 @@ namespace keyh
 		metaObject.addReflectProperty<ProjectNode, EProjectPath>(
 			FlyweightStringA("ProjectPath"),
 			FlyweightStringA::Empty,
-			[](const EProjectPath& value) -> bool { return ReflectPropertyPolicy<EProjectPath>::isDefault(value); },
+			[](const EProjectPath& value) -> bool { return ReflectPropertySerializer<EProjectPath>::isDefault(value); },
 			[](ProjectNode& obj) -> EProjectPath& { return obj._projectPath; },
 			[](const ProjectNode& obj) -> const EProjectPath& { return obj._projectPath; }
 		);
@@ -23,7 +23,7 @@ namespace keyh
 		metaObject.addReflectProperty<ProjectNode, StaticStringA>(
 			FlyweightStringA("Description"),
 			FlyweightStringA::Empty,
-			[](const StaticStringA& value) -> bool { return ReflectPropertyPolicy<StaticStringA>::isDefault(value); },
+			[](const StaticStringA& value) -> bool { return ReflectPropertySerializer<StaticStringA>::isDefault(value); },
 			[](ProjectNode& obj) -> StaticStringA& { return obj._description; },
 			[](const ProjectNode& obj) -> const StaticStringA& { return obj._description; }
 		);
@@ -31,7 +31,7 @@ namespace keyh
 		metaObject.addReflectProperty<ProjectNode, Vector<ProjectNode>>(
 			FlyweightStringA("Children"),
 			FlyweightStringA::Empty,
-			[](const Vector<ProjectNode>& value) -> bool { return ReflectPropertyPolicy<Vector<ProjectNode>>::isDefault(value); },
+			[](const Vector<ProjectNode>& value) -> bool { return ReflectPropertySerializer<Vector<ProjectNode>>::isDefault(value); },
 			[](ProjectNode& obj) -> Vector<ProjectNode>& { return obj._children; },
 			[](const ProjectNode& obj) -> const Vector<ProjectNode>& { return obj._children; }
 		);

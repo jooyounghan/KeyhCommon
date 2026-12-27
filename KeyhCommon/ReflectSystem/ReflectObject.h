@@ -5,6 +5,9 @@
 namespace keyh
 {
 	template<typename T>
+	struct ReflectPropertySerializer;
+
+	template<typename T>
 	class ReflectObject;
 
 	struct RuntimeBuilder;
@@ -41,7 +44,7 @@ className : public keyh::ReflectObject<className> \
 #define KEYH_REFLECT_DECLARE_BODY(className) \
     friend class keyh::ReflectObject<className>;	\
 	friend struct keyh::RuntimeBuilder;	\
-	friend struct ReflectPropertySerializer<className>;	\
+	friend struct keyh::ReflectPropertySerializer<className>;	\
 	public:	\
 		className();	\
 

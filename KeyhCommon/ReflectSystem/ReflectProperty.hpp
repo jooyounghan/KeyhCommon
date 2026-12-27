@@ -40,31 +40,31 @@
 	template<typename ObjectType, typename ValueType>
 	bool ReflectProperty<ObjectType, ValueType>::isEqual(const IReflectObject* objectA, const IReflectObject* objectB) const
 	{
-		return ReflectPropertyPolicy<ValueType>::isEqual(getValueConstRef(objectA), getValueConstRef(objectB));
+		return ReflectPropertySerializer<ValueType>::isEqual(getValueConstRef(objectA), getValueConstRef(objectB));
 	}
 
 	template<typename ObjectType, typename ValueType>
 	void ReflectProperty<ObjectType, ValueType>::serializeToJson(IBuffer* buffer, const IReflectObject* object, size_t depth, bool pretty) const
 	{
-		ReflectPropertyPolicy<ValueType>::serializeToJson(buffer, getValueConstRef(object), depth, pretty);
+		ReflectPropertySerializer<ValueType>::serializeToJson(buffer, getValueConstRef(object), depth, pretty);
 	}
 
 	template<typename ObjectType, typename ValueType>
 	void ReflectProperty<ObjectType, ValueType>::deserializeFromJson(const JsonValue& jsonValue, IReflectObject* object) const
 	{
-		ReflectPropertyPolicy<ValueType>::deserializeFromJson(jsonValue, getValueRef(object));
+		ReflectPropertySerializer<ValueType>::deserializeFromJson(jsonValue, getValueRef(object));
 	}
 
 	template<typename ObjectType, typename ValueType>
 	void ReflectProperty<ObjectType, ValueType>::serializeToBinary(IBuffer* buffer, const IReflectObject* object) const
 	{
-		ReflectPropertyPolicy<ValueType>::serializeToBinary(buffer, getValueConstRef(object));
+		ReflectPropertySerializer<ValueType>::serializeToBinary(buffer, getValueConstRef(object));
 	}
 
 	template<typename ObjectType, typename ValueType>
 	size_t ReflectProperty<ObjectType, ValueType>::deserializeFromBinary(const void* data, size_t size, IReflectObject* object) const
 	{
-		return ReflectPropertyPolicy<ValueType>::deserializeFromBinary(data, size, getValueRef(object));
+		return ReflectPropertySerializer<ValueType>::deserializeFromBinary(data, size, getValueRef(object));
 	}
 
 }

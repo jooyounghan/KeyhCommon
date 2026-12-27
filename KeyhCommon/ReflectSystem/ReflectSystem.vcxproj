@@ -167,11 +167,10 @@
     <ClInclude Include="ReflectSerializer.h" />
     <ClInclude Include="RuntimeBuilder.h" />
     <ClInclude Include="RuntimeBuilder.hpp" />
-    <ClInclude Include="ReflectSerializer.hpp" />
     <ClInclude Include="ReflectTypeRegistry.h" />
     <ClInclude Include="ReflectTypeRegistry.hpp" />
-    <ClInclude Include="ReflectPropertyPolicy.h" />
-    <ClInclude Include="ReflectPropertyPolicy.hpp" />
+    <ClInclude Include="ReflectPropertySerializer.h" />
+    <ClInclude Include="ReflectPropertySerializer.hpp" />
     <ClInclude Include="ReflectSystemPch.h" />
   </ItemGroup>
   <ItemGroup>
@@ -180,7 +179,6 @@
     <ClCompile Include="ReflectMetaObject.cpp" />
     <ClCompile Include="ReflectObject.cpp" />
     <ClCompile Include="ReflectProperty.cpp" />
-    <ClCompile Include="ReflectPropertyPolicy.cpp" />
     <ClCompile Include="ReflectSerializer.cpp" />
     <ClCompile Include="ReflectSystemPch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>

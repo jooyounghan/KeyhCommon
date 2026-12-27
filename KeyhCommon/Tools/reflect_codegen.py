@@ -505,9 +505,9 @@ def generate_inl_content(all_classes, all_enums, source_filename, output_filenam
 
             group_arg   = used_groups[group] if group else 'FlyweightStringA::Empty'
             if default_val is None:
-                default_arg = f'[](const {type_name}& value) -> bool {{ return ReflectPropertyPolicy<{type_name}>::isDefault(value); }}'
+                default_arg = f'[](const {type_name}& value) -> bool {{ return ReflectPropertySerializer<{type_name}>::isDefault(value); }}'
             else:
-                default_arg = f'[](const {type_name}& value) -> bool {{ return ReflectPropertyPolicy<{type_name}>::isEqual({default_val}, value); }}'
+                default_arg = f'[](const {type_name}& value) -> bool {{ return ReflectPropertySerializer<{type_name}>::isEqual({default_val}, value); }}'
 
             lines.append(f'\t\tmetaObject.addReflectProperty<{class_name}, {type_name}>(')
             lines.append(f'\t\t\tFlyweightStringA("{prop_name}"),')

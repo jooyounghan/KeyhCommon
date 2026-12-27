@@ -1,15 +1,15 @@
-﻿#include "ReflectPropertyPolicy.h"
+﻿#include "ReflectPropertySerializer.h"
 namespace keyh
 {
 #pragma region Base
 	template<typename T>
-	bool ReflectPropertyPolicy<T>::isDefault(const T& value)
+	bool ReflectPropertySerializer<T>::isDefault(const T& value)
 	{
 		return isEqual(T{}, value);
 	}
 
 	template<typename T>
-	bool ReflectPropertyPolicy<T>::isEqual(const T& a, const T& b)
+	bool ReflectPropertySerializer<T>::isEqual(const T& a, const T& b)
 	{
 		if constexpr (IsReflectObject_v<T>)
 		{
@@ -29,59 +29,210 @@ namespace keyh
 	}
 
 	template<typename T>
-	void ReflectPropertyPolicy<T>::serializeToJson(IBuffer* buffer, const T& value, size_t depth, bool pretty)
+	void ReflectPropertySerializer<T>::serializeToJson(IBuffer* buffer, const T& value, size_t depth, bool pretty)
 	{
-		return ReflectPropertySerializer<T>::serializeToJson(buffer, value, depth, pretty);
+		if constexpr (IsReflectObject_v<T>)
+		{
+	        const IReflectObject* reflectObject = static_cast<const IReflectObject*>(&value);
+	        ReflectSerializer::serializeObjectToBuffer(buffer, reflectObject, depth, pretty);
+		}
+		else
+		{
+	        if constexpr (IsEnum_v<T>)
+	        {
+	            if constexpr (ReflectEnumTraits<T>::kIsRegistered)
+	            {
+	                const char* enumName = ReflectEnumTraits<T>::toString(value);
+	                if (enumName != nullptr)
+	                {
+	                    buffer->writeBytes(&ReflectionUtil::kQuote, 1);
+	                    buffer->writeBytes(enumName, StrUtil::strlen(enumName));
+	                    buffer->writeBytes(&ReflectionUtil::kQuote, 1);
+	                    return;
+	                }
+
+	                KEYH_ASSERT_DEV_ARGS(false, "Enum value is not registered in ReflectEnumTraits. Fallback to integer output.");
+	            }
+	            else
+	            {
+	                KEYH_ASSERT_DEV_ARGS(false, "Enum type is not registered in ReflectEnumTraits. Fallback to integer output.");
+	            }
+	            const bool isNegative = static_cast<int64>(value) < 0;
+	            const uint64 absValue = isNegative
+	                ? static_cast<uint64>(-static_cast<int64>(value))
+	                : static_cast<uint64>(value);
+	            StrUtil::intToStr(isNegative, absValue, buffer);
+	            return;
+	        }
+	        else
+	        {
+	            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
+	        }
+		}
 	}
 
 	template<typename T>
-	void ReflectPropertyPolicy<T>::deserializeFromJson(const JsonValue& json, T& value)
+	void ReflectPropertySerializer<T>::deserializeFromJson(const JsonValue& json, T& value)
 	{
-		return ReflectPropertySerializer<T>::deserializeFromJson(json, value);
+		if constexpr (IsReflectObject_v<T>)
+		{
+	        JsonObject jsonObject = json.getObjectValue();
+	        if (jsonObject.isValid() == false)
+	        {
+	            const StringViewA rawJson = json.getRawJsonValue();
+	            KEYH_ASSERT_ARGS(false, "JSON value is not an object (type %u, raw string value '%.*s').",
+	                static_cast<unsigned int>(json.getValueType()), static_cast<int>(rawJson.length()),
+	                rawJson.data() != nullptr ? rawJson.data() : "");
+	            return;
+	        }
+	        ReflectSerializer::deserializeObjectFromJson(jsonObject, &value);
+		}
+		else
+		{
+	        if constexpr (IsEnum_v<T>)
+	        {
+	            if (json.getValueType() == JsonUtil::TapeType::String)
+	            {
+	                if constexpr (ReflectEnumTraits<T>::kIsRegistered)
+	                {
+	                    if (ReflectEnumTraits<T>::fromString(json.getStringValue(), value))
+	                        return;
+	                }
+
+	                const StringViewA enumString = json.getStringValue();
+	                KEYH_ASSERT_ARGS(false, "Invalid enum string while deserializing JSON: '%.*s'.",
+	                    static_cast<int>(enumString.length()), enumString.data() != nullptr ? enumString.data() : "");
+	                return;
+	            }
+
+	            value = static_cast<T>(json.getIntValue());
+	            return;
+	        }
+	        else
+	        {
+	            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
+	        }
+		}
 	}
 
 	template<typename T>
-	void ReflectPropertyPolicy<T>::serializeToBinary(IBuffer* buffer, const T& value)
+	void ReflectPropertySerializer<T>::serializeToBinary(IBuffer* buffer, const T& value)
 	{
-		return ReflectPropertySerializer<T>::serializeToBinary(buffer, value);
+		if constexpr (IsReflectObject_v<T>)
+		{
+	        ReflectSerializer::serializeObjectToBinary(buffer, &value);
+		}
+		else
+		{
+	        if constexpr (IsEnum_v<T>)
+	        {
+	            using RawType = __underlying_type(T);
+	            const RawType rawValue = static_cast<RawType>(value);
+	            buffer->writeBytes(&rawValue, sizeof(rawValue));
+	            return;
+	        }
+	        else
+	        {
+	            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
+	        }
+		}
 	}
 
 	template<typename T>
-	size_t ReflectPropertyPolicy<T>::deserializeFromBinary(const void* data, size_t size, T& value)
+	size_t ReflectPropertySerializer<T>::deserializeFromBinary(const void* data, size_t size, T& value)
 	{
-		return ReflectPropertySerializer<T>::deserializeFromBinary(data, size, value);
+		if constexpr (IsReflectObject_v<T>)
+		{
+	        return ReflectSerializer::deserializeObjectFromBinary(data, size, &value);
+		}
+		else
+		{
+	        if constexpr (IsEnum_v<T>)
+	        {
+	            using RawType = __underlying_type(T);
+	            if (data == nullptr || size < sizeof(RawType))
+	            {
+	                return kInvalidSizeT;
+	            }
+	            RawType rawValue = 0;
+	            memcpy(&rawValue, data, sizeof(RawType));
+	            value = static_cast<T>(rawValue);
+	            return sizeof(RawType);
+	        }
+	        else
+	        {
+	            STATIC_ASSERT_FUNCTION_NOT_SUPPORTED();
+	        }
+		}
 	}
+#define DECLARE_REFLECT_PROPERTY_SERIALIZER(Type)                                                                   \
+    template<> void ReflectPropertySerializer<Type>::serializeToJson(IBuffer* buffer, const Type& value, size_t depth, bool pretty);                   \
+    template<> void ReflectPropertySerializer<Type>::deserializeFromJson(const JsonValue& json, Type& value);             \
+    template<> void ReflectPropertySerializer<Type>::serializeToBinary(IBuffer* buffer, const Type& value);                 \
+    template<> size_t ReflectPropertySerializer<Type>::deserializeFromBinary(const void* data, size_t size, Type& value);
+
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int8)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int16)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int32)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int64)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint8)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint16)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint32)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint64)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(float)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(double)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(half)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(half2)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(half4)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(float2)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(float3)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(float4)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(Matrix)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int2)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int3)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(int4)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint2)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint3)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(uint4)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(bool)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(StaticStringA)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(StaticStringW)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(FlyweightStringA)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(FlyweightStringW)
+    DECLARE_REFLECT_PROPERTY_SERIALIZER(DynamicDataBuffer<byte>)
+#undef DECLARE_REFLECT_PROPERTY_SERIALIZER
+
 #pragma endregion
 
 #pragma region Ptr Policy
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Ptr<ElementType>>::isDefault(const Ptr<ElementType>& value)
+	bool ReflectPropertySerializer<Ptr<ElementType>>::isDefault(const Ptr<ElementType>& value)
 	{
 		return value.get() == nullptr;
 	}
 
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Ptr<ElementType>>::isEqual(const Ptr<ElementType>& a, const Ptr<ElementType>& b)
+	bool ReflectPropertySerializer<Ptr<ElementType>>::isEqual(const Ptr<ElementType>& a, const Ptr<ElementType>& b)
 	{
 		return isElementEqual(a.get(), b.get());
 	}
 
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Ptr<ElementType>>::isElementEqual(const ElementType* left, const ElementType* right)
+	bool ReflectPropertySerializer<Ptr<ElementType>>::isElementEqual(const ElementType* left, const ElementType* right)
 	{
 		if (left == nullptr || right == nullptr)
 			return left == right;
-		return ReflectPropertyPolicy<ElementType>::isEqual(*left, *right);
+		return ReflectPropertySerializer<ElementType>::isEqual(*left, *right);
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeToJson(IBuffer* buffer, const Ptr<ElementType>& value, size_t depth, bool pretty)
+	void ReflectPropertySerializer<Ptr<ElementType>>::serializeToJson(IBuffer* buffer, const Ptr<ElementType>& value, size_t depth, bool pretty)
 	{
 		serializeElementToJson(buffer, value.get(), depth, pretty);
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToJson(IBuffer* buffer, const ElementType* element, size_t depth, bool pretty)
+	void ReflectPropertySerializer<Ptr<ElementType>>::serializeElementToJson(IBuffer* buffer, const ElementType* element, size_t depth, bool pretty)
 	{
 		if (element == nullptr)
 		{
@@ -96,28 +247,28 @@ namespace keyh
 				buffer->writeBytes("{\"$type\":\"", 10);
 				buffer->writeBytes(typeName.c_str(), typeName.size());
 				buffer->writeBytes("\",\"$value\":", 11);
-				ReflectPropertyPolicy<ElementType>::serializeToJson(buffer, *element, depth + 1, pretty);
+				ReflectPropertySerializer<ElementType>::serializeToJson(buffer, *element, depth + 1, pretty);
 				buffer->writeBytes("}", 1);
 				return;
 			}
 		}
-		ReflectPropertyPolicy<ElementType>::serializeToJson(buffer, *element, depth, pretty);
+		ReflectPropertySerializer<ElementType>::serializeToJson(buffer, *element, depth, pretty);
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Ptr<ElementType>>::deserializeFromJson(const JsonValue& json, Ptr<ElementType>& value)
+	void ReflectPropertySerializer<Ptr<ElementType>>::deserializeFromJson(const JsonValue& json, Ptr<ElementType>& value)
 	{
 		Ptr<ElementType> result;
 		JsonValue payload = json;
 		if (!readElementJsonHeader(json, result, payload))
 			return;
 		if (result.get() != nullptr)
-			ReflectPropertyPolicy<ElementType>::deserializeFromJson(payload, *result.get());
+			ReflectPropertySerializer<ElementType>::deserializeFromJson(payload, *result.get());
 		value = keyh::move(result);
 	}
 
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Ptr<ElementType>>::readElementJsonHeader(const JsonValue& json, Ptr<ElementType>& element, JsonValue& payload)
+	bool ReflectPropertySerializer<Ptr<ElementType>>::readElementJsonHeader(const JsonValue& json, Ptr<ElementType>& element, JsonValue& payload)
 	{
 		if (!json.isValid())
 			return false;
@@ -166,13 +317,13 @@ namespace keyh
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeToBinary(IBuffer* buffer, const Ptr<ElementType>& value)
+	void ReflectPropertySerializer<Ptr<ElementType>>::serializeToBinary(IBuffer* buffer, const Ptr<ElementType>& value)
 	{
 		serializeElementToBinary(buffer, value.get());
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToBinary(IBuffer* buffer, const ElementType* element)
+	void ReflectPropertySerializer<Ptr<ElementType>>::serializeElementToBinary(IBuffer* buffer, const ElementType* element)
 	{
 		if constexpr (IsReflectObject_v<ElementType>)
 		{
@@ -186,7 +337,7 @@ namespace keyh
 					buffer->writeBytes(&marker, sizeof(marker));
 					buffer->writeBytes(&nameSize, sizeof(nameSize));
 					buffer->writeBytes(typeName.c_str(), typeName.size());
-					ReflectPropertyPolicy<ElementType>::serializeToBinary(buffer, *element);
+					ReflectPropertySerializer<ElementType>::serializeToBinary(buffer, *element);
 					return;
 				}
 			}
@@ -194,11 +345,11 @@ namespace keyh
 		const ReflectObjectMarker marker = element != nullptr ? ReflectObjectMarker::Object : ReflectObjectMarker::Null;
 		buffer->writeBytes(&marker, sizeof(marker));
 		if (element != nullptr)
-			ReflectPropertyPolicy<ElementType>::serializeToBinary(buffer, *element);
+			ReflectPropertySerializer<ElementType>::serializeToBinary(buffer, *element);
 	}
 
 	template<typename ElementType>
-	size_t ReflectPropertyPolicy<Ptr<ElementType>>::deserializeFromBinary(const void* data, size_t size, Ptr<ElementType>& value)
+	size_t ReflectPropertySerializer<Ptr<ElementType>>::deserializeFromBinary(const void* data, size_t size, Ptr<ElementType>& value)
 	{
 		Ptr<ElementType> result;
 		const size_t offset = readElementBinaryHeader(data, size, result);
@@ -212,7 +363,7 @@ namespace keyh
 	}
 
 	template<typename ElementType>
-	size_t ReflectPropertyPolicy<Ptr<ElementType>>::readElementBinaryHeader(const void* data, size_t size, Ptr<ElementType>& element)
+	size_t ReflectPropertySerializer<Ptr<ElementType>>::readElementBinaryHeader(const void* data, size_t size, Ptr<ElementType>& element)
 	{
 		if (data == nullptr || size == 0)
 			return kInvalidSizeT;
@@ -255,11 +406,11 @@ namespace keyh
 	}
 
 	template<typename ElementType>
-	size_t ReflectPropertyPolicy<Ptr<ElementType>>::deserializeElementFromBinary(const void* data, size_t size, size_t offset, ElementType* element)
+	size_t ReflectPropertySerializer<Ptr<ElementType>>::deserializeElementFromBinary(const void* data, size_t size, size_t offset, ElementType* element)
 	{
 		if (element == nullptr)
 			return offset;
-		const size_t consumed = ReflectPropertyPolicy<ElementType>::deserializeFromBinary(
+		const size_t consumed = ReflectPropertySerializer<ElementType>::deserializeFromBinary(
 			static_cast<const byte*>(data) + offset, size - offset, *element);
 		if (consumed == kInvalidSizeT || consumed > size - offset)
 			return kInvalidSizeT;
@@ -269,27 +420,27 @@ namespace keyh
 
 #pragma region Vector Policy
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Vector<ElementType>>::isDefault(const Vector<ElementType>& value)
+	bool ReflectPropertySerializer<Vector<ElementType>>::isDefault(const Vector<ElementType>& value)
 	{
 		return value.empty();
 	}
 
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<Vector<ElementType>>::isEqual(const Vector<ElementType>& a, const Vector<ElementType>& b)
+	bool ReflectPropertySerializer<Vector<ElementType>>::isEqual(const Vector<ElementType>& a, const Vector<ElementType>& b)
 	{
 		if (a.size() != b.size())
 			return false;
 
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			if (ReflectPropertyPolicy<ElementType>::isEqual(a[i], b[i]) == false)
+			if (ReflectPropertySerializer<ElementType>::isEqual(a[i], b[i]) == false)
 				return false;
 		}
 		return true;
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Vector<ElementType>>::serializeToJson(IBuffer* buffer, const Vector<ElementType>& value, size_t depth, bool pretty)
+	void ReflectPropertySerializer<Vector<ElementType>>::serializeToJson(IBuffer* buffer, const Vector<ElementType>& value, size_t depth, bool pretty)
 	{
 		buffer->writeBytes(&ReflectionUtil::kArrayBegin, 1);
 		if (pretty && value.empty() == false)
@@ -317,7 +468,7 @@ namespace keyh
 				}
 			}
 
-			ReflectPropertyPolicy<ElementType>::serializeToJson(buffer, value[i], depth + 1, pretty);
+			ReflectPropertySerializer<ElementType>::serializeToJson(buffer, value[i], depth + 1, pretty);
 		}
 		if (pretty && value.empty() == false)
 		{
@@ -332,29 +483,29 @@ namespace keyh
 	}
 	
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Vector<ElementType>>::deserializeFromJson(const JsonValue& json, Vector<ElementType>&value)
+	void ReflectPropertySerializer<Vector<ElementType>>::deserializeFromJson(const JsonValue& json, Vector<ElementType>&value)
 	{
 		JsonArray jsonArray = json.getArrayValue();
 		for (JsonValue jsonValue = jsonArray.getFirstValue(); jsonValue.isValid(); jsonValue = jsonArray.getNextValue(jsonValue))
 		{
 			ElementType& element = value.push_back(ElementType());
-			ReflectPropertyPolicy<ElementType>::deserializeFromJson(jsonValue, element);
+			ReflectPropertySerializer<ElementType>::deserializeFromJson(jsonValue, element);
 		}
 	}
 	
 	template<typename ElementType>
-	void ReflectPropertyPolicy<Vector<ElementType>>::serializeToBinary(IBuffer * buffer, const Vector<ElementType>&value)
+	void ReflectPropertySerializer<Vector<ElementType>>::serializeToBinary(IBuffer * buffer, const Vector<ElementType>&value)
 	{
 		const uint64 count = value.size();
 		buffer->writeBytes(&count, sizeof(count));
 		for (const ElementType& element : value)
 		{
-			ReflectPropertyPolicy<ElementType>::serializeToBinary(buffer, element);
+			ReflectPropertySerializer<ElementType>::serializeToBinary(buffer, element);
 		}
 	}
 	template<typename ElementType>
 	
-	size_t ReflectPropertyPolicy<Vector<ElementType>>::deserializeFromBinary(const void* data, size_t size, Vector<ElementType>&value)
+	size_t ReflectPropertySerializer<Vector<ElementType>>::deserializeFromBinary(const void* data, size_t size, Vector<ElementType>&value)
 	{
 		uint64 count = 0;
 		if (data == nullptr || size < sizeof(count))
@@ -365,7 +516,7 @@ namespace keyh
 		for (uint64 i = 0; i < count; ++i)
 		{
 			ElementType& element = result.push_back(ElementType{});
-			const size_t consumed = ReflectPropertyPolicy<ElementType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, element);
+			const size_t consumed = ReflectPropertySerializer<ElementType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, element);
 			if (consumed == kInvalidSizeT || consumed > size - offset)
 				return kInvalidSizeT;
 			offset += consumed;
@@ -377,27 +528,27 @@ namespace keyh
 
 #pragma region OwnerVector Policy
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<OwnerVector<ElementType>>::isDefault(const OwnerVector<ElementType>& value)
+	bool ReflectPropertySerializer<OwnerVector<ElementType>>::isDefault(const OwnerVector<ElementType>& value)
 	{
 		return value.size() == 0;
 	}
 
 	template<typename ElementType>
-	bool ReflectPropertyPolicy<OwnerVector<ElementType>>::isEqual(const OwnerVector<ElementType>& a, const OwnerVector<ElementType>& b)
+	bool ReflectPropertySerializer<OwnerVector<ElementType>>::isEqual(const OwnerVector<ElementType>& a, const OwnerVector<ElementType>& b)
 	{
 		if (a.size() != b.size())
 			return false;
 
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			if (!ReflectPropertyPolicy<Ptr<ElementType>>::isElementEqual(a[i], b[i]))
+			if (!ReflectPropertySerializer<Ptr<ElementType>>::isElementEqual(a[i], b[i]))
 				return false;
 		}
 		return true;
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<OwnerVector<ElementType>>::serializeToJson(IBuffer* buffer, const OwnerVector<ElementType>& value, size_t depth, bool pretty)
+	void ReflectPropertySerializer<OwnerVector<ElementType>>::serializeToJson(IBuffer* buffer, const OwnerVector<ElementType>& value, size_t depth, bool pretty)
 	{
 		buffer->writeBytes(&ReflectionUtil::kArrayBegin, 1);
 		if (pretty && value.size() > 0)
@@ -426,7 +577,7 @@ namespace keyh
 				}
 			}
 
-			ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToJson(buffer, value[i], depth + 1, pretty);
+			ReflectPropertySerializer<Ptr<ElementType>>::serializeElementToJson(buffer, value[i], depth + 1, pretty);
 		}
 
 		if (pretty && value.size() > 0)
@@ -442,7 +593,7 @@ namespace keyh
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<OwnerVector<ElementType>>::deserializeFromJson(const JsonValue& json, OwnerVector<ElementType>& value)
+	void ReflectPropertySerializer<OwnerVector<ElementType>>::deserializeFromJson(const JsonValue& json, OwnerVector<ElementType>& value)
 	{
 		const StringViewA rawJson = json.getRawJsonValue();
 		KEYH_ASSERT_ARGS(json.isValid() && json.getValueType() == JsonUtil::TapeType::ArrayStart,
@@ -457,28 +608,28 @@ namespace keyh
 		{
 			Ptr<ElementType> owned;
 			JsonValue payload = jsonValue;
-			if (!ReflectPropertyPolicy<Ptr<ElementType>>::readElementJsonHeader(jsonValue, owned, payload))
+			if (!ReflectPropertySerializer<Ptr<ElementType>>::readElementJsonHeader(jsonValue, owned, payload))
 				return;
 			ElementType* element = result.push_back(keyh::move(owned));
 			if (element != nullptr)
-				ReflectPropertyPolicy<ElementType>::deserializeFromJson(payload, *element);
+				ReflectPropertySerializer<ElementType>::deserializeFromJson(payload, *element);
 		}
 		value = keyh::move(result);
 	}
 
 	template<typename ElementType>
-	void ReflectPropertyPolicy<OwnerVector<ElementType>>::serializeToBinary(IBuffer* buffer, const OwnerVector<ElementType>& value)
+	void ReflectPropertySerializer<OwnerVector<ElementType>>::serializeToBinary(IBuffer* buffer, const OwnerVector<ElementType>& value)
 	{
 		const uint64 count = value.size();
 		buffer->writeBytes(&count, sizeof(count));
 		for (const ElementType* element : value)
 		{
-			ReflectPropertyPolicy<Ptr<ElementType>>::serializeElementToBinary(buffer, element);
+			ReflectPropertySerializer<Ptr<ElementType>>::serializeElementToBinary(buffer, element);
 		}
 	}
 
 	template<typename ElementType>
-	size_t ReflectPropertyPolicy<OwnerVector<ElementType>>::deserializeFromBinary(const void* data, size_t size, OwnerVector<ElementType>& value)
+	size_t ReflectPropertySerializer<OwnerVector<ElementType>>::deserializeFromBinary(const void* data, size_t size, OwnerVector<ElementType>& value)
 	{
 		uint64 count = 0;
 		if (data == nullptr || size < sizeof(count))
@@ -491,11 +642,11 @@ namespace keyh
 			const byte* elementData = static_cast<const byte*>(data) + offset;
 			const size_t elementSize = size - offset;
 			Ptr<ElementType> owned;
-			const size_t headerSize = ReflectPropertyPolicy<Ptr<ElementType>>::readElementBinaryHeader(elementData, elementSize, owned);
+			const size_t headerSize = ReflectPropertySerializer<Ptr<ElementType>>::readElementBinaryHeader(elementData, elementSize, owned);
 			if (headerSize == kInvalidSizeT)
 				return kInvalidSizeT;
 			ElementType* element = result.push_back(keyh::move(owned));
-			const size_t consumed = ReflectPropertyPolicy<Ptr<ElementType>>::deserializeElementFromBinary(elementData, elementSize, headerSize, element);
+			const size_t consumed = ReflectPropertySerializer<Ptr<ElementType>>::deserializeElementFromBinary(elementData, elementSize, headerSize, element);
 			if (consumed == kInvalidSizeT)
 				return kInvalidSizeT;
 			offset += consumed;
@@ -507,13 +658,13 @@ namespace keyh
 
 #pragma region HashMap Policy
 	template<typename KeyType, typename ValueType, typename Hasher>
-	bool ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::isDefault(const HashMap<KeyType, ValueType, Hasher>& value)
+	bool ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::isDefault(const HashMap<KeyType, ValueType, Hasher>& value)
 	{
 		return value.size() == 0;
 	}
 
 	template<typename KeyType, typename ValueType, typename Hasher>
-	bool ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::isEqual(const HashMap<KeyType, ValueType, Hasher>& a, const HashMap<KeyType, ValueType, Hasher>& b)
+	bool ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::isEqual(const HashMap<KeyType, ValueType, Hasher>& a, const HashMap<KeyType, ValueType, Hasher>& b)
 	{
 		if (a.size() != b.size())
 			return false;
@@ -524,14 +675,14 @@ namespace keyh
 			if (findResult.isFound() == false)
 				return false;
 
-			if (ReflectPropertyPolicy<ValueType>::isEqual(bucket.value(), *findResult.value()) == false)
+			if (ReflectPropertySerializer<ValueType>::isEqual(bucket.value(), *findResult.value()) == false)
 				return false;
 		}
 		return true;
 	}
 	
 	template<typename KeyType, typename ValueType, typename Hasher>
-	void ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::serializeToJson(IBuffer* buffer, const HashMap<KeyType, ValueType, Hasher>& value, size_t depth, bool pretty)
+	void ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::serializeToJson(IBuffer* buffer, const HashMap<KeyType, ValueType, Hasher>& value, size_t depth, bool pretty)
 	{
 		buffer->writeBytes(&ReflectionUtil::kArrayBegin, 1);
 		if (pretty && value.empty() == false)
@@ -578,7 +729,7 @@ namespace keyh
 			buffer->writeBytes(&ReflectionUtil::kValueBegin, 1);
 			if (pretty)
 				buffer->writeBytes(" ", 1);
-			ReflectPropertyPolicy<KeyType>::serializeToJson(buffer, bucket.key(), depth + 2, pretty);
+			ReflectPropertySerializer<KeyType>::serializeToJson(buffer, bucket.key(), depth + 2, pretty);
 
 			buffer->writeBytes(&ReflectionUtil::kDelimiter, 1);
 			if (pretty)
@@ -597,7 +748,7 @@ namespace keyh
 			buffer->writeBytes(&ReflectionUtil::kValueBegin, 1);
 			if (pretty)
 				buffer->writeBytes(" ", 1);
-			ReflectPropertyPolicy<ValueType>::serializeToJson(buffer, bucket.value(), depth + 2, pretty);
+			ReflectPropertySerializer<ValueType>::serializeToJson(buffer, bucket.value(), depth + 2, pretty);
 
 			if (pretty)
 			{
@@ -623,7 +774,7 @@ namespace keyh
 	}
 	
 	template<typename KeyType, typename ValueType, typename Hasher>
-	void ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::deserializeFromJson(const JsonValue& json, HashMap<KeyType, ValueType, Hasher>& value)
+	void ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::deserializeFromJson(const JsonValue& json, HashMap<KeyType, ValueType, Hasher>& value)
 	{
 		value.clear();
 		JsonArray jsonArray = json.getArrayValue();
@@ -642,12 +793,12 @@ namespace keyh
 				StringViewA keyName = jsonKey.getKeyName();
 				if (keyName == "Key")
 				{
-					ReflectPropertyPolicy<KeyType>::deserializeFromJson(jsonKey.getValue(), k);
+					ReflectPropertySerializer<KeyType>::deserializeFromJson(jsonKey.getValue(), k);
 					hasKey = true;
 				}
 				else if (keyName == "Value")
 				{
-					ReflectPropertyPolicy<ValueType>::deserializeFromJson(jsonKey.getValue(), v);
+					ReflectPropertySerializer<ValueType>::deserializeFromJson(jsonKey.getValue(), v);
 					hasValue = true;
 				}
 			}
@@ -657,19 +808,19 @@ namespace keyh
 	}
 	
 	template<typename KeyType, typename ValueType, typename Hasher>
-	void ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::serializeToBinary(IBuffer* buffer, const HashMap<KeyType, ValueType, Hasher>& value)
+	void ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::serializeToBinary(IBuffer* buffer, const HashMap<KeyType, ValueType, Hasher>& value)
 	{
 		const uint64 count = value.size();
 		buffer->writeBytes(&count, sizeof(count));
 		for (const typename HashMap<KeyType, ValueType, Hasher>::Bucket& bucket : value)
 		{
-			ReflectPropertyPolicy<KeyType>::serializeToBinary(buffer, bucket.key());
-			ReflectPropertyPolicy<ValueType>::serializeToBinary(buffer, bucket.value());
+			ReflectPropertySerializer<KeyType>::serializeToBinary(buffer, bucket.key());
+			ReflectPropertySerializer<ValueType>::serializeToBinary(buffer, bucket.value());
 		}
 	}
 	
 	template<typename KeyType, typename ValueType, typename Hasher>
-	size_t ReflectPropertyPolicy<HashMap<KeyType, ValueType, Hasher>>::deserializeFromBinary(const void* data, size_t size, HashMap<KeyType, ValueType, Hasher>& value)
+	size_t ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::deserializeFromBinary(const void* data, size_t size, HashMap<KeyType, ValueType, Hasher>& value)
 	{
 		uint64 count = 0;
 		if (data == nullptr || size < sizeof(count))
@@ -681,11 +832,11 @@ namespace keyh
 		{
 			KeyType key{};
 			ValueType element{};
-			const size_t keyConsumed = ReflectPropertyPolicy<KeyType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, key);
+			const size_t keyConsumed = ReflectPropertySerializer<KeyType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, key);
 			if (keyConsumed == kInvalidSizeT || keyConsumed > size - offset)
 				return kInvalidSizeT;
 			offset += keyConsumed;
-			const size_t valueConsumed = ReflectPropertyPolicy<ValueType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, element);
+			const size_t valueConsumed = ReflectPropertySerializer<ValueType>::deserializeFromBinary(static_cast<const byte*>(data) + offset, size - offset, element);
 			if (valueConsumed == kInvalidSizeT || valueConsumed > size - offset)
 				return kInvalidSizeT;
 			offset += valueConsumed;

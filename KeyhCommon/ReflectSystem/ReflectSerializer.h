@@ -12,7 +12,8 @@ namespace keyh
 	class IBuffer;
 
 	template<typename T>
-	struct ReflectPropertyPolicy;
+	struct ReflectPropertySerializer;
+
 
 	template<typename EnumType>
 	struct ReflectEnumTraits
@@ -74,59 +75,13 @@ namespace keyh
 	};
 
 	// -----------------------------------------------------------------------
-	// ReflectPropertySerializer
-	// Value serializers are selected by whether T derives from IReflectObject.
-	// Primitive specializations are defined in ReflectSerializer.cpp.
-	// -----------------------------------------------------------------------
-	template<typename T, bool IsReflectObject = IsReflectObject_v<T>>
-	struct ReflectPropertySerializer
-	{
-		friend struct ReflectPropertyPolicy<T>;
-
-	protected:
-		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
-		static void deserializeFromJson(const JsonValue& json, T& value);
-		static void serializeToBinary(IBuffer* buffer, const T& value);
-		static size_t deserializeFromBinary(const void* data, size_t size, T& value);
-	};
-
-	template<typename T>
-	struct ReflectPropertySerializer<T, false>
-	{
-		friend struct ReflectPropertyPolicy<T>;
-
-	protected:
-		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
-		static void deserializeFromJson(const JsonValue& json, T& value);
-		static void serializeToBinary(IBuffer* buffer, const T& value);
-		static size_t deserializeFromBinary(const void* data, size_t size, T& value);
-	};
-
-	// -----------------------------------------------------------------------
-	// ReflectPropertySerializer<T, true>
-	// Specialisation for types that derive from IReflectObject.
-	// Delegates to the shared helpers on ReflectSerializer.
-	// -----------------------------------------------------------------------
-	template<typename T>
-	struct ReflectPropertySerializer<T, true>
-	{
-		friend struct ReflectPropertyPolicy<T>;
-
-	protected:
-		static void serializeToJson(IBuffer* buffer, const T& value, size_t depth = 0, bool pretty = false);
-		static void deserializeFromJson(const JsonValue& json, T& value);
-		static void serializeToBinary(IBuffer* buffer, const T& value);
-		static size_t deserializeFromBinary(const void* data, size_t size, T& value);
-	};
-
-	// -----------------------------------------------------------------------
 	// ReflectSerializer
 	// File-level entry points. Also exposes the shared object-level helpers
-	// used by ReflectPropertySerializer<T, true>.
+	// used by ReflectPropertySerializer.
 	// -----------------------------------------------------------------------
 	struct ReflectSerializer
 	{
-		template<typename T, bool IsReflectObject>
+		template<typename T>
 		friend struct ReflectPropertySerializer;
 
 		// File-level API
@@ -142,10 +97,8 @@ namespace keyh
 		static size_t deserializeObjectFromBinary(const void* data, size_t size, IReflectObject* reflectObject);
 
 	private:
-		// Shared helpers (used internally and by ReflectPropertySerializer<T,true>)
+		// Shared helpers (used internally and by ReflectPropertySerializer)
 		static void serializeObjectToBuffer(IBuffer* buffer, const IReflectObject* reflectObject, size_t depth = 0, bool pretty = false);
 		static void deserializeObjectFromJson(const JsonObject& jsonObject, IReflectObject* reflectObject);
 	};
 }
-
-#include "ReflectSerializer.hpp"
