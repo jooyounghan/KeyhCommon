@@ -682,9 +682,60 @@ namespace keyh
 		return true;
 	}
 	
-	template<typename KeyType, typename ValueType, typename Hasher>
+
+	template<typename K, typename V, typename H>
+	void StringMapJsonSerializer<K, V, H>::serialize(IBuffer* buffer, const Map& value, size_t depth, bool pretty)
+	{
+		buffer->writeBytes("[{", 2);
+		bool first = true;
+		for (const typename Map::Bucket& bucket : value)
+		{
+			if (!first) buffer->writeBytes(",", 1);
+			first = false;
+			if (pretty)
+			{
+				buffer->writeBytes("\n", 1);
+				for (size_t i = 0; i < depth + 2; ++i) buffer->writeBytes("  ", 2);
+			}
+			ReflectPropertySerializer<K>::serializeToJson(buffer, bucket.key(), depth + 2, pretty);
+			buffer->writeBytes(": ", 2);
+			ReflectPropertySerializer<V>::serializeToJson(buffer, bucket.value(), depth + 2, pretty);
+		}
+		buffer->writeBytes("}]", 2);
+	}
+
+	template<typename K, typename V, typename H>
+	bool StringMapJsonSerializer<K, V, H>::deserialize(const JsonValue& json, Map& value)
+	{
+		if (json.getValueType() != JsonUtil::TapeType::ArrayStart)
+			return false;
+		const JsonArray array = json.getArrayValue();
+		const JsonValue entry = array.getFirstValue();
+		if (!entry.isValid() || entry.getValueType() != JsonUtil::TapeType::ObjectStart
+			|| array.getNextValue(entry).isValid())
+			return false;
+		const JsonObject object = entry.getObjectValue();
+		value.clear();
+		for (JsonKey key = object.getFirstKey(); key.isValid(); key = object.getNextKey(key))
+		{
+			if (key.getValue().getValueType() != JsonUtil::TapeType::String) continue;
+			const StringViewA name = key.getKeyName();
+			const K mapKey(StaticStringA(name.c_str(), name.length()));
+			V mapValue;
+			ReflectPropertySerializer<V>::deserializeFromJson(key.getValue(), mapValue);
+			value.insert(mapKey, keyh::move(mapValue));
+		}
+		return true;
+	}
+
+template<typename KeyType, typename ValueType, typename Hasher>
 	void ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::serializeToJson(IBuffer* buffer, const HashMap<KeyType, ValueType, Hasher>& value, size_t depth, bool pretty)
 	{
+        if constexpr (kIsJsonStringMapType<KeyType> && kIsJsonStringMapType<ValueType>)
+        {
+            StringMapJsonSerializer<KeyType, ValueType, Hasher>::serialize(buffer, value, depth, pretty);
+            return;
+        }
 		buffer->writeBytes(&ReflectionUtil::kArrayBegin, 1);
 		if (pretty && value.empty() == false)
 		{
@@ -777,6 +828,11 @@ namespace keyh
 	template<typename KeyType, typename ValueType, typename Hasher>
 	void ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>::deserializeFromJson(const JsonValue& json, HashMap<KeyType, ValueType, Hasher>& value)
 	{
+        if constexpr (kIsJsonStringMapType<KeyType> && kIsJsonStringMapType<ValueType>)
+        {
+            StringMapJsonSerializer<KeyType, ValueType, Hasher>::deserialize(json, value);
+            return;
+        }
 		value.clear();
 		JsonArray jsonArray = json.getArrayValue();
 		for (JsonValue jsonEntry = jsonArray.getFirstValue(); jsonEntry.isValid(); jsonEntry = jsonArray.getNextValue(jsonEntry))

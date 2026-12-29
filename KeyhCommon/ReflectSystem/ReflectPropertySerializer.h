@@ -67,6 +67,18 @@ namespace keyh
 	};
 #pragma endregion
 
+
+	template<typename T>
+	constexpr bool kIsJsonStringMapType = IsSame_v<T, FlyweightStringA> || IsSame_v<T, StaticStringA>;
+
+	template<typename K, typename V, typename H>
+	struct StringMapJsonSerializer
+	{
+		using Map = HashMap<K, V, H>;
+		static void serialize(IBuffer* buffer, const Map& value, size_t depth, bool pretty);
+		static bool deserialize(const JsonValue& json, Map& value);
+	};
+
 #pragma region HashMap Policy
 	template<typename KeyType, typename ValueType, typename Hasher>
 	struct ReflectPropertySerializer<HashMap<KeyType, ValueType, Hasher>>
