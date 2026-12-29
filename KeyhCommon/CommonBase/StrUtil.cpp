@@ -128,7 +128,7 @@ namespace keyh
 	template uint64 StrUtil::hexToUint<uint64>(const char*);
 
 	template<typename T>
-	static void uintToHexStr(T value, IBuffer* buffer)
+	void StrUtil::uintToHexStr(T value, IBuffer* buffer)
 	{
 		KEYH_ASSERT(buffer != nullptr, "Hex conversion requires a buffer.");
 		if (buffer == nullptr)
