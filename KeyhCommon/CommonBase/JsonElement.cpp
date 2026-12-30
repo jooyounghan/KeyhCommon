@@ -1,4 +1,4 @@
-#include "CommonBasePch.h"
+﻿#include "CommonBasePch.h"
 #include "JsonElement.h"
 
 namespace keyh
@@ -75,6 +75,8 @@ namespace keyh
 	float JsonValue::getFloatValue() const
 	{
 		const TapeElement& element = getTapeElement();
+		if (element.getType() == JsonUtil::TapeType::Integer)
+			return static_cast<float>(element.parse<int>());
 		return element.parse<float>();
 	}
 
